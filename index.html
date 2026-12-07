@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SOS Watch</title><link rel="manifest" href="app.webmanifest">
+<style>*{box-sizing:border-box}body{margin:0 auto;padding:24px;max-width:780px;background:#101e23;color:#f2faf8;font:18px/1.5 system-ui}video{display:block;width:100%;background:#071013;aspect-ratio:16/9;object-fit:contain;border-radius:12px}button{padding:12px 18px;border:0;border-radius:8px;background:#8de8cd;color:#102522;font:inherit}output{display:block;margin:16px 0;font-weight:bold}small{display:block;margin-top:1em}</style>
+<h1>SOS Watch</h1><p>Arahkan kamera ke satu tangan. Kepalkan, buka, lalu kepalkan kembali. Lima siklus dalam sepuluh detik memunculkan peringatan lokal.</p>
+<video id="preview" autoplay muted playsinline></video><output id="status" aria-live="polite">Kamera mati</output><button id="toggle">Buka kamera</button>
+<small>Video diproses di perangkat. Untuk memasang, pilih “Tambahkan ke layar utama” atau “Instal aplikasi” di menu browser jika tersedia. Koneksi internet diperlukan untuk memuat mesin deteksi.</small>
+<script type="module" src="web.mjs"></script></html>
