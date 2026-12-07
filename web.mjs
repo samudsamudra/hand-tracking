@@ -1,5 +1,5 @@
 import means from './pose-model.mjs'
-import {people} from './people.mjs'
+import {people,wave,loadPose,resetWaves} from './people.mjs'
 const preview = document.querySelector('#preview')
 const status = document.querySelector('#status')
 const toggle = document.querySelector('#toggle')
@@ -13,6 +13,7 @@ function reset() {
   cycles = []
 }
 function stop() {
+  resetWaves()
   preview.classList.remove('live')
   box.hidden = true
   document.querySelector('#people').replaceChildren()
@@ -30,6 +31,7 @@ function tick() {
       lastTime = preview.currentTime
       const now = performance.now()
       void people(preview,stream)
+      wave(preview,now)
       const result = detector.detectForVideo(preview, now)
       const points = result.worldLandmarks[0]
       if (now - lastSeen > 650) reset()
@@ -79,6 +81,7 @@ toggle.onclick = async () => {
     stream = await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}})
     preview.srcObject = stream
     await preview.play()
+    void loadPose(base)
     preview.classList.add('live')
     reset()
     lastTime = -1
