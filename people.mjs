@@ -2,21 +2,61 @@ let session, runtime, busy=false, last=0, failed=false
 const surface=document.createElement('canvas')
 surface.width=surface.height=640
 const layer=()=>document.querySelector('#people')
+let nextId = 1
+let activeLevel = []
+export function personAt(point, now) {
+  const matches = [...layer().children].filter(box => {
+    const [left, top, width, height, time] = geometry(box)
+    return now-time <= 1800 && point.x >= left-width*.08 && point.x <= left+width*1.08 &&
+      point.y >= top-height*.08 && point.y <= top+height*1.08
+  })
+  return matches.sort((first, second) => first.dataset.width*first.dataset.height-second.dataset.width*second.dataset.height)[0]?.dataset.id
+}
+function geometry(box) {
+  return ['left','top','width','height','time'].map(key => Number(box.dataset[key]))
+}
+function overlap(first, second) {
+  const [left,top,width,height] = geometry(first)
+  const [otherLeft,otherTop,otherWidth,otherHeight] = geometry(second)
+  const intersection = Math.max(0,Math.min(left+width,otherLeft+otherWidth)-Math.max(left,otherLeft)) *
+    Math.max(0,Math.min(top+height,otherTop+otherHeight)-Math.max(top,otherTop))
+  return intersection/(width*height+otherWidth*otherHeight-intersection)
+}
+export function renderLevels(personId, level, label) {
+  activeLevel = [personId, level, label]
+  for (const box of layer().children) {
+    const matched = personId === box.dataset.id
+    const highlighted = matched && level >= 2
+    const waving = Number(box.dataset.waveUntil) > performance.now()
+    box.classList.toggle('candidate', highlighted || waving)
+    box.textContent = 'ID '+box.dataset.id+' · Orang '+box.dataset.score+'%' +
+      (highlighted ? ' · '+label : waving ? ' · L2 KANDIDAT SOS · LAMBAIAN' : '')
+  }
+}
 let previous=null, poseDetector, poseLoading=false, poseFailed=false, poseTime=0
-export function resetWaves(){previous=null;poseTime=0}
+export function resetWaves(){previous=null;poseTime=0;activeLevel=[]}
 export async function loadPose(base){
   if(poseDetector || poseLoading || poseFailed)return
   poseLoading=true
   try{
     const {FilesetResolver,PoseLandmarker}=await import(base+'/+esm')
     poseDetector=await PoseLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(base+'/wasm'),{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'},runningMode:'VIDEO',numPoses:3})
-  }catch(error){poseFailed=true;document.querySelector('#yolo-status').textContent='Deteksi lambaian tidak tersedia.'}
+  }catch(error){poseFailed=true;document.querySelector('#pose-status').textContent='Deteksi lambaian tidak tersedia.'}
   finally{poseLoading=false}
 }
 export function wave(video,now){
   if(!poseDetector || now-poseTime<100)return
   poseTime=now
-  const poses=poseDetector.detectForVideo(video,now).landmarks
+  let poses
+  try {
+    poses=poseDetector.detectForVideo(video,now).landmarks
+  } catch (error) {
+    poseDetector=null
+    poseFailed=true
+    document.querySelector('#pose-status').textContent='Deteksi lambaian terhenti.'
+    console.warn(error)
+    return
+  }
   const boxes=[...layer().children]
   let next=null
   for(const box of boxes){
@@ -41,11 +81,7 @@ export function wave(video,now){
         if(state.turns>=2)state.until=now+1100
       }
       if(state.until>now){
-        box.textContent='KANDIDAT SOS · LAMBAIAN'
-        box.style.border='3px solid #ff5559'
-        box.style.color='#fff'
-        box.style.textShadow='0 1px 4px black'
-        box.style.background='linear-gradient(#9d2029 0 20px,transparent 20px)'
+        box.dataset.waveUntil = state.until
       }
       next=Object.assign(state,{left:+left,top:+top,wrist,time:now})
       break
@@ -59,6 +95,7 @@ export async function people(video,stream){
   busy=true
   try {
     if(!session){
+      document.querySelector('#yolo-status').textContent='YOLO sedang memuat model orang…'
       runtime=await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.mjs')
       runtime.env.wasm.numThreads=1
       runtime.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/'
@@ -78,16 +115,24 @@ export async function people(video,stream){
     if(video.srcObject!==stream)return
     const values=result.output0.data
     const boxes=[]
+    const available = new Set([...layer().children].filter(box => performance.now()-geometry(box)[4] <= 1800))
     for(let offset=0;offset<values.length;offset+=6){
       const [left,top,right,bottom,score,label]=values.subarray(offset,offset+6)
-      if(label!==0 || score<.45)continue
+      if(label!==0 || score<.45 || right<=left || bottom<=top)continue
       const box=document.createElement('span')
       Object.assign(box.dataset,{left:left/width,top:top/height,width:(right-left)/width,height:(bottom-top)/height,time:performance.now()})
-      box.textContent='Orang '+Math.round(score*100)+'%'
-      Object.assign(box.style,{position:'absolute',border:'1px solid #dac6a5',color:'#ffe2aa',fontSize:'12px',left:left/width*100+'%',top:top/height*100+'%',width:(right-left)/width*100+'%',height:(bottom-top)/height*100+'%'})
+      const match = [...available].map(previous => ({previous, score:overlap(previous,box)}))
+        .filter(candidate => candidate.score >= .35).sort((first,second) => second.score-first.score)[0]?.previous
+      if (match) available.delete(match)
+      box.dataset.id = match?.dataset.id ?? nextId++
+      box.dataset.waveUntil = match?.dataset.waveUntil ?? 0
+      box.dataset.score = Math.round(score*100)
+      Object.assign(box.style,{left:left/width*100+'%',top:top/height*100+'%',width:(right-left)/width*100+'%',height:(bottom-top)/height*100+'%'})
       boxes.push(box)
     }
     layer().replaceChildren(...boxes)
+    renderLevels(...activeLevel)
+    document.querySelector('#yolo-status').textContent='YOLO aktif · '+boxes.length+' orang'
   }catch(error){failed=true;document.querySelector('#yolo-status').textContent='Deteksi orang tidak tersedia. Muat ulang untuk mencoba lagi.';console.warn(error)}
   finally{busy=false;last=performance.now()}
 }

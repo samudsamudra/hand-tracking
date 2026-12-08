@@ -1,0 +1,9 @@
+camera/
+config/
+detection/
+interface/
+recognition/
+main.py
+requirements-ai.txt
+yolo26n.pt
+train.mjs
